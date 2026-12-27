@@ -17,11 +17,12 @@ jobs:
     env:
       STATES: ${{ inputs.states || 'kentucky indiana ohio tennessee illinois' }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
-      - run: pip install pyvalhalla==3.9.1 osmium==4.4.0 pytest && sudo apt-get install -y -qq osmium-tool
+      - run: pip install pyvalhalla==3.9.1 osmium==4.4.0 pytest
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq osmium-tool
       - run: python -m pytest -q tiles
       - run: tiles/build.sh "$STATES"
       - name: Split under GitHub's 2 GB limit for one file

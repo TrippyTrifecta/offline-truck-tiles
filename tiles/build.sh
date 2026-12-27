@@ -7,7 +7,7 @@ mkdir -p work/pbf out
 cd work
 
 for s in $states; do
-  curl -sSfL --retry 3 -o "pbf/$s.osm.pbf" "https://download.geofabrik.de/north-america/us/$s-latest.osm.pbf"
+  curl -sSfL --retry 6 --retry-delay 20 --retry-all-errors -o "pbf/$s.osm.pbf" "https://download.geofabrik.de/north-america/us/$s-latest.osm.pbf"
 done
 # One file, so roads and nodes that two states share are in it once.
 osmium merge --overwrite -o roads.osm.pbf pbf/*.osm.pbf

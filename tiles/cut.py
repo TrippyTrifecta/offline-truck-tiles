@@ -76,5 +76,6 @@ if __name__ == "__main__":
     line = json.loads(Path(line).read_text())
     done = cut(tiles, line, out)
     near = limits_near(json.loads(Path(limits).read_text()), line)
+    (Path(out) / "line.json").write_text(json.dumps(line))
     (Path(out) / "limits.json").write_text(json.dumps(near, separators=(",", ":")))
     print(json.dumps(done | {"limits": len(near)}))

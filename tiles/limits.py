@@ -44,9 +44,9 @@ def limits(path) -> list[dict]:
         if len(line) < 2:
             continue
         if heights:
-            found.append({"kind": "height", "value": min(heights), "line": line})
+            found.append({"way": way.id, "kind": "height", "value": min(heights), "line": line})
         if weight:
-            found.append({"kind": "weight", "value": weight, "line": line})
+            found.append({"way": way.id, "kind": "weight", "value": weight, "line": line})
     return found
 
 

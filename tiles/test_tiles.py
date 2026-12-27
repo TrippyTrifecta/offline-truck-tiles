@@ -80,6 +80,7 @@ def test_limits_from_a_map_file(tmp_path):
 </osm>""")
     found = limits(osm)
     assert [f["kind"] for f in found] == ["height", "weight"]
+    assert [f["way"] for f in found] == [1, 1]
     assert found[0]["value"] == pytest.approx(3.91, abs=.01)
     assert found[0]["line"] == [[38.0, -85.0], [38.1, -85.0]]
     json.dumps(found)

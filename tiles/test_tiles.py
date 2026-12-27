@@ -3,7 +3,7 @@ import tarfile
 
 import pytest
 
-from cut import corridor, cut, tile_path
+from cut import corridor, cut, limits_near, tile_path
 from limits import limits, parse_height, parse_weight
 
 
@@ -42,7 +42,15 @@ def test_cut_copies_only_the_corridor(tmp_path):
     done = cut(tmp_path / "tiles.tar", line, tmp_path / "out")
     assert (tmp_path / "out" / inside).read_bytes() == b"x" * 5000
     assert not (tmp_path / "out" / outside).exists()
+    assert json.loads((tmp_path / "out" / "files.json").read_text()) == {inside: 5000}
     assert done["files"] == 1 and done["bytes"] == 5000 and 0 < done["gzipped"] < 5000
+
+
+def test_only_limits_near_the_line_are_kept():
+    line = [(38.0, -85.0), (38.1, -85.0)]
+    near = {"kind": "height", "value": 3.9, "line": [[39.9, -80.0], [38.05, -85.01]]}
+    far = {"kind": "height", "value": 3.9, "line": [[39.9, -80.0], [39.8, -80.0]]}
+    assert limits_near([near, far], line) == [near]
 
 
 def test_heights():

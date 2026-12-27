@@ -1,6 +1,8 @@
-"""Copy the routing tiles along one route out of the full set.
+"""Copy the routing tiles and posted limits along one route out of the full set.
 
-    python cut.py tiles.tar line.json out/       line.json: [[lat, lng], ...]
+    python cut.py tiles.tar limits.json line.json out/       line.json: [[lat, lng], ...]
+
+out/files.json lists every tile and its size, so a half-finished copy can be noticed.
 """
 import gzip
 import json
@@ -42,8 +44,14 @@ def corridor(line: list[tuple[float, float]], miles: float = 10) -> set[str]:
     return names
 
 
+def limits_near(limits: list[dict], line) -> list[dict]:
+    tiles = {t for t in corridor(line) if t.startswith("2/")}
+    return [x for x in limits if any(tile_path(2, *p) in tiles for p in x["line"])]
+
+
 def cut(tiles, line, out) -> dict:
     wanted = corridor(line)
+    sizes = {}
     done = {"files": 0, "bytes": 0, "gzipped": 0}
     with tarfile.open(tiles) as tar:
         for member in tar:
@@ -54,12 +62,19 @@ def cut(tiles, line, out) -> dict:
             target = Path(out) / name
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(data)
+            sizes[name] = len(data)
             done["files"] += 1
             done["bytes"] += len(data)
             done["gzipped"] += len(gzip.compress(data))
+    Path(out).mkdir(parents=True, exist_ok=True)
+    (Path(out) / "files.json").write_text(json.dumps(sizes))
     return done
 
 
 if __name__ == "__main__":
-    tiles, line, out = sys.argv[1:]
-    print(json.dumps(cut(tiles, json.loads(Path(line).read_text()), out)))
+    tiles, limits, line, out = sys.argv[1:]
+    line = json.loads(Path(line).read_text())
+    done = cut(tiles, line, out)
+    near = limits_near(json.loads(Path(limits).read_text()), line)
+    (Path(out) / "limits.json").write_text(json.dumps(near, separators=(",", ":")))
+    print(json.dumps(done | {"limits": len(near)}))

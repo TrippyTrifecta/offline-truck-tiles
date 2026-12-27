@@ -65,7 +65,7 @@ def cut(tiles, line, out) -> dict:
             sizes[name] = len(data)
             done["files"] += 1
             done["bytes"] += len(data)
-            done["gzipped"] += len(gzip.compress(data))
+            done["gzipped"] += len(gzip.compress(data, 6))
     Path(out).mkdir(parents=True, exist_ok=True)
     (Path(out) / "files.json").write_text(json.dumps(sizes))
     return done

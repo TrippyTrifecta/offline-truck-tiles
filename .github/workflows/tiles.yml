@@ -1,0 +1,31 @@
+name: tiles
+on:
+  workflow_dispatch:
+    inputs:
+      states:
+        description: Geofabrik state names
+        default: kentucky indiana ohio tennessee illinois
+  schedule:
+    - cron: "17 7 2 * *"
+permissions:
+  contents: write
+concurrency: tiles
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 340
+    env:
+      STATES: ${{ inputs.states || 'kentucky indiana ohio tennessee illinois' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pyvalhalla==3.9.1 osmium==4.4.0 pytest && sudo apt-get install -y -qq osmium-tool
+      - run: python -m pytest -q tiles
+      - run: tiles/build.sh "$STATES"
+      - name: Split under GitHub's 2 GB limit for one file
+        run: cd out && split -b 1900M tiles.tar tiles.tar. && rm tiles.tar && ls -l
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "tiles-${{ github.run_id }}" out/* --title "Routing tiles $(date +%F)" --notes "$STATES. Map data from OpenStreetMap, under the Open Database License."

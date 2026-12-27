@@ -2,9 +2,10 @@
 
     python cut.py tiles.tar limits.json line.json out/       line.json: [[lat, lng], ...]
 
-out/files.json lists every tile and its size, so a half-finished copy can be noticed.
+out/files.json, written last, lists the tiles and every file's size, so a half-finished copy can be noticed.
 """
 import gzip
+import io
 import json
 import math
 import sys
@@ -44,38 +45,39 @@ def corridor(line: list[tuple[float, float]], miles: float = 10) -> set[str]:
     return names
 
 
-def limits_near(limits: list[dict], line) -> list[dict]:
-    tiles = {t for t in corridor(line) if t.startswith("2/")}
-    return [x for x in limits if any(tile_path(2, *p) in tiles for p in x["line"])]
+def limits_near(limits: list[dict], names: set[str]) -> list[dict]:
+    """Limits inside any of these tiles. Main roads are in the big tiles, far past the corridor."""
+    return [x | {"line": [x["line"][0], x["line"][-1]]} for x in limits
+            if any(tile_path(level, *p) in names for p in x["line"] for level in SIZE)]
 
 
-def cut(tiles, line, out) -> dict:
+def cut(tiles, limits: list[dict], line, out) -> dict:
     wanted = corridor(line)
-    sizes = {}
+    out = Path(out)
+    out.mkdir(parents=True, exist_ok=True)
+    names = []
     done = {"files": 0, "bytes": 0, "gzipped": 0}
-    with tarfile.open(tiles) as tar:
+    with tarfile.open(tiles) as tar, tarfile.open(out / "tiles.tar", "w") as trip:
         for member in tar:
             name = member.name.removeprefix("./")
             if not member.isfile() or name not in wanted:
                 continue
             data = tar.extractfile(member).read()
-            target = Path(out) / name
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(data)
-            sizes[name] = len(data)
+            one = tarfile.TarInfo(name)
+            one.size = len(data)
+            trip.addfile(one, io.BytesIO(data))
+            names.append(name)
             done["files"] += 1
             done["bytes"] += len(data)
             done["gzipped"] += len(gzip.compress(data, 6))
-    Path(out).mkdir(parents=True, exist_ok=True)
-    (Path(out) / "files.json").write_text(json.dumps(sizes))
-    return done
+    near = limits_near(limits, wanted)
+    (out / "limits.json").write_text(json.dumps(near, separators=(",", ":")))
+    (out / "line.json").write_text(json.dumps(line))
+    sizes = {name: (out / name).stat().st_size for name in ("tiles.tar", "limits.json", "line.json")}
+    (out / "files.json").write_text(json.dumps({"sizes": sizes, "tiles": names}))
+    return done | {"limits": len(near)}
 
 
 if __name__ == "__main__":
     tiles, limits, line, out = sys.argv[1:]
-    line = json.loads(Path(line).read_text())
-    done = cut(tiles, line, out)
-    near = limits_near(json.loads(Path(limits).read_text()), line)
-    (Path(out) / "line.json").write_text(json.dumps(line))
-    (Path(out) / "limits.json").write_text(json.dumps(near, separators=(",", ":")))
-    print(json.dumps(done | {"limits": len(near)}))
+    print(json.dumps(cut(tiles, json.loads(Path(limits).read_text()), json.loads(Path(line).read_text()), out)))

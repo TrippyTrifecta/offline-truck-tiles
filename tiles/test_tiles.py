@@ -30,7 +30,11 @@ def test_corridor_needs_a_line():
         corridor([])
 
 
-def test_cut_copies_only_the_corridor(tmp_path):
+def limit(*line, way=1):
+    return {"way": way, "kind": "height", "value": 3.9, "line": [list(p) for p in line]}
+
+
+def test_cut_makes_one_trip_folder(tmp_path):
     line = [(38.0, -85.0), (38.1, -85.0)]
     inside, outside = tile_path(2, 38.05, -85.0), tile_path(2, 41.0, -80.0)
     src = tmp_path / "src"
@@ -39,18 +43,26 @@ def test_cut_copies_only_the_corridor(tmp_path):
         (src / name).write_bytes(b"x" * 5000)
     with tarfile.open(tmp_path / "tiles.tar", "w") as tar:
         tar.add(src, arcname=".")
-    done = cut(tmp_path / "tiles.tar", line, tmp_path / "out")
-    assert (tmp_path / "out" / inside).read_bytes() == b"x" * 5000
-    assert not (tmp_path / "out" / outside).exists()
-    assert json.loads((tmp_path / "out" / "files.json").read_text()) == {inside: 5000}
-    assert done["files"] == 1 and done["bytes"] == 5000 and 0 < done["gzipped"] < 5000
+    out = tmp_path / "out"
+    done = cut(tmp_path / "tiles.tar", [limit((38.05, -85.0), (38.06, -85.0))], line, out)
+    with tarfile.open(out / "tiles.tar") as tar:
+        assert tar.getnames() == [inside]
+        assert tar.extractfile(inside).read() == b"x" * 5000
+    made = json.loads((out / "files.json").read_text())
+    assert made["tiles"] == [inside]
+    assert set(made["sizes"]) == {"tiles.tar", "limits.json", "line.json"}
+    assert all((out / name).stat().st_size == size for name, size in made["sizes"].items())
+    assert done["files"] == 1 and done["bytes"] == 5000 and 0 < done["gzipped"] < 5000 and done["limits"] == 1
 
 
-def test_only_limits_near_the_line_are_kept():
-    line = [(38.0, -85.0), (38.1, -85.0)]
-    near = {"kind": "height", "value": 3.9, "line": [[39.9, -80.0], [38.05, -85.01]]}
-    far = {"kind": "height", "value": 3.9, "line": [[39.9, -80.0], [39.8, -80.0]]}
-    assert limits_near([near, far], line) == [near]
+def test_limits_are_kept_wherever_a_shipped_tile_reaches():
+    names = corridor([(38.0, -85.0), (38.1, -85.0)])
+    near = limit((39.9, -80.0), (38.02, -85.01), (38.05, -85.01))
+    main_road_far_off = limit((39.5, -86.5), (39.6, -86.5), way=2)  # only in the 4 degree tile
+    elsewhere = limit((45.0, -70.0), (45.1, -70.0), way=3)
+    kept = limits_near([near, main_road_far_off, elsewhere], names)
+    assert [x["way"] for x in kept] == [1, 2]
+    assert kept[0]["line"] == [[39.9, -80.0], [38.05, -85.01]]  # the ends are enough, and small
 
 
 def test_heights():

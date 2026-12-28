@@ -118,7 +118,7 @@ def test_landmarks_from_a_map_file(tmp_path):
  <way id="3"><nd ref="11"/><nd ref="12"/><nd ref="13"/><nd ref="14"/><nd ref="11"/><tag k="shop" v="supermarket"/><tag k="name" v="Test Market"/></way>
 </osm>""")
     found = landmarks(osm)
-    assert [x for x in found if x["kind"] == "tracks"] == [{"kind": "tracks", "at": [38.001, -85.0]}]
+    assert [x for x in found if x["kind"] == "tracks"] == [{"kind": "tracks", "at": [38.001, -85.0], "heading": 0}]
     # A stop sign counts for one direction of travel; without one written down nobody can tell.
     assert [(x["at"][0], x.get("heading")) for x in found if x["kind"] == "stop"] == [(38.002, 0), (38.003, 180), (38.004, None)]
     assert [(x["name"], x["at"]) for x in found if x["kind"] == "place"] == [

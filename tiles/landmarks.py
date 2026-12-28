@@ -56,12 +56,13 @@ def landmarks(path) -> list[dict]:
         if not road or len(line) < 2:
             continue
         for i, (ref, at) in enumerate(zip(ids, line)):
+            if ref not in crossings and ref not in signs:
+                continue
+            along = heading(line[max(0, i - 1)], line[min(len(line) - 1, i + 1)])
             if ref in crossings:
                 crossings.discard(ref)  # once, also when two pieces of road meet on it
-                tracks.append({"kind": "tracks", "at": at})
+                tracks.append({"kind": "tracks", "at": at, "heading": along})
             if ref in signs:
-                before, after = max(0, i - 1), min(len(line) - 1, i + 1)
-                along = heading(line[before], line[after])
                 for way in {"forward": [along], "backward": [(along + 180) % 360], "both": [along, (along + 180) % 360]}.get(signs[ref], [None]):
                     stops.append({"kind": "stop", "at": at} | ({} if way is None else {"heading": way}))
     return tracks + stops + places

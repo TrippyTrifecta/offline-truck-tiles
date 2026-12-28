@@ -127,6 +127,37 @@ def test_landmarks_from_a_map_file(tmp_path):
         ("Testoil", [38.006, -85.001]), ("library", [38.006, -85.002]), ("Test Market", [38.011, -85.011])]
 
 
+def test_hazards_and_lights_from_a_map_file(tmp_path):
+    def way(n, a, b, **tags):
+        return f'<way id="{n}"><nd ref="{a}"/><nd ref="{b}"/>' + "".join(f'<tag k="{k.replace("__", ":")}" v="{v}"/>' for k, v in tags.items()) + "</way>"
+    osm = tmp_path / "small.osm"
+    osm.write_text("""<osm version="0.6">
+ <node id="1" lat="38.0" lon="-85.0"/><node id="2" lat="38.001" lon="-85.0"/>
+ <node id="3" lat="38.002" lon="-85.0"><tag k="highway" v="traffic_signals"/></node>
+ <node id="4" lat="38.003" lon="-85.0"><tag k="highway" v="traffic_signals"/><tag k="traffic_signals:direction" v="forward"/></node>
+ <node id="5" lat="38.004" lon="-85.0"><tag k="highway" v="traffic_signals"/></node>
+ <node id="6" lat="38.005" lon="-85.0"><tag k="traffic_calming" v="hump"/></node><node id="7" lat="38.006" lon="-85.0"/>
+ <node id="8" lat="38.004" lon="-85.001"/><node id="9" lat="38.004" lon="-84.999"/>
+ <node id="10" lat="38.01" lon="-85.01"><tag k="amenity" v="school"/><tag k="name" v="Old School (historical)"/></node>
+ <node id="11" lat="38.01" lon="-85.02"/><node id="12" lat="38.01" lon="-85.022"/><node id="13" lat="38.012" lon="-85.022"/><node id="14" lat="38.012" lon="-85.02"/>
+ <way id="1"><nd ref="1"/><nd ref="2"/><nd ref="3"/><nd ref="4"/><nd ref="5"/><nd ref="6"/><nd ref="7"/><tag k="highway" v="primary"/></way>
+ <way id="2"><nd ref="8"/><nd ref="5"/><nd ref="9"/><tag k="highway" v="residential"/></way>
+ <way id="3"><nd ref="11"/><nd ref="12"/><nd ref="13"/><nd ref="14"/><nd ref="11"/><tag k="amenity" v="school"/></way>"""
+        + way(4, 1, 2, highway="tertiary", incline="-10%") + way(5, 1, 2, highway="tertiary", incline="3%")
+        + way(6, 1, 2, highway="tertiary", lanes="1", oneway="yes") + way(7, 1, 2, highway="tertiary", lanes="1")
+        + way(8, 1, 2, highway="motorway_link", oneway="yes", maxspeed__advisory="25 mph") + "</osm>")
+    found = landmarks(osm)
+    of = lambda kind: [(x["at"][0], x.get("heading"), x.get("name")) for x in found if x["kind"] == kind]
+    # Between crossings a light is for its own road only; on a crossing it's for every road there.
+    assert of("light") == [(38.002, 0, None), (38.002, 180, None), (38.003, 0, None), (38.004, None, None)]
+    assert of("hump") == [(38.005, 0, None), (38.005, 180, None)]
+    assert of("steep") == [(38.0, 0, "down 10"), (38.001, 180, "up 10")]
+    assert of("narrow") == [(38.0, 0, "one lane"), (38.001, 180, "one lane")]
+    assert of("slow") == [(38.0, 0, "25")]
+    school, = [x for x in found if x["kind"] == "school"]
+    assert school["at"] == [38.011, -85.021] and 130 < school["reach"] < 150
+
+
 def test_landmarks_near_the_trip(tmp_path):
     names = corridor([(38.0, -85.0), (38.1, -85.0)])
     near, far = {"kind": "tracks", "at": [38.05, -85.0]}, {"kind": "tracks", "at": [41.0, -80.0]}

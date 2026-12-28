@@ -25,8 +25,10 @@ jobs:
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq osmium-tool
       - run: python -m pytest -q tiles
       - run: tiles/build.sh "$STATES"
-      - name: Split under GitHub's 2 GB limit for one file
-        run: cd out && split -b 1900M tiles.tar tiles.tar. && rm tiles.tar && ls -l
+      - name: Pack so a phone can fetch only the tiles along its route
+        run: |
+          python tiles/pack.py out/tiles.tar out/limits.json out/landmarks.json packed "tiles-${{ github.run_id }}"
+          ls -l packed
       - env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "tiles-${{ github.run_id }}" out/* --title "Routing tiles $(date +%F)" --notes "$STATES. Map data from OpenStreetMap, under the Open Database License."
+        run: gh release create "tiles-${{ github.run_id }}" packed/* --title "Routing tiles $(date +%F)" --notes "$STATES. Map data from OpenStreetMap, under the Open Database License."

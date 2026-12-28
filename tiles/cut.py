@@ -1,6 +1,6 @@
-"""Copy the routing tiles and posted limits along one route out of the full set.
+"""Copy the routing tiles, posted limits and landmarks along one route out of the full set.
 
-    python cut.py tiles.tar limits.json line.json out/       line.json: [[lat, lng], ...]
+    python cut.py tiles.tar limits.json line.json out/ landmarks.json       line.json: [[lat, lng], ...]
 
 out/files.json, written last, lists the tiles and every file's size, so a half-finished copy can be noticed.
 """
@@ -51,7 +51,11 @@ def limits_near(limits: list[dict], names: set[str]) -> list[dict]:
             if any(tile_path(level, *p) in names for p in x["line"] for level in SIZE)]
 
 
-def cut(tiles, limits: list[dict], line, out) -> dict:
+def landmarks_near(landmarks: list[dict], names: set[str]) -> list[dict]:
+    return [x for x in landmarks if tile_path(2, *x["at"]) in names]
+
+
+def cut(tiles, limits: list[dict], line, out, landmarks=()) -> dict:
     wanted = corridor(line)
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
@@ -72,12 +76,14 @@ def cut(tiles, limits: list[dict], line, out) -> dict:
             done["gzipped"] += len(gzip.compress(data, 6))
     near = limits_near(limits, wanted)
     (out / "limits.json").write_text(json.dumps(near, separators=(",", ":")))
+    (out / "landmarks.json").write_text(json.dumps(landmarks_near(landmarks, wanted), separators=(",", ":")))
     (out / "line.json").write_text(json.dumps(line))
-    sizes = {name: (out / name).stat().st_size for name in ("tiles.tar", "limits.json", "line.json")}
+    sizes = {name: (out / name).stat().st_size for name in ("tiles.tar", "limits.json", "line.json", "landmarks.json")}
     (out / "files.json").write_text(json.dumps({"sizes": sizes, "tiles": names}))
     return done | {"limits": len(near)}
 
 
 if __name__ == "__main__":
-    tiles, limits, line, out = sys.argv[1:]
-    print(json.dumps(cut(tiles, json.loads(Path(limits).read_text()), json.loads(Path(line).read_text()), out)))
+    tiles, limits, line, out, landmarks = sys.argv[1:]
+    limits, line, landmarks = (json.loads(Path(p).read_text()) for p in (limits, line, landmarks))
+    print(json.dumps(cut(tiles, limits, line, out, landmarks)))

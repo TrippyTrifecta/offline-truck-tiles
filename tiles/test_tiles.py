@@ -3,7 +3,8 @@ import tarfile
 
 import pytest
 
-from cut import corridor, cut, limits_near, tile_path
+from cut import corridor, cut, landmarks_near, limits_near, tile_path
+from landmarks import landmarks
 from limits import limits, parse_height, parse_weight
 
 
@@ -50,7 +51,7 @@ def test_cut_makes_one_trip_folder(tmp_path):
         assert tar.extractfile(inside).read() == b"x" * 5000
     made = json.loads((out / "files.json").read_text())
     assert made["tiles"] == [inside]
-    assert set(made["sizes"]) == {"tiles.tar", "limits.json", "line.json"}
+    assert set(made["sizes"]) == {"tiles.tar", "limits.json", "line.json", "landmarks.json"}
     assert all((out / name).stat().st_size == size for name, size in made["sizes"].items())
     assert done["files"] == 1 and done["bytes"] == 5000 and 0 < done["gzipped"] < 5000 and done["limits"] == 1
 
@@ -96,3 +97,42 @@ def test_limits_from_a_map_file(tmp_path):
     assert found[0]["value"] == pytest.approx(3.91, abs=.01)
     assert found[0]["line"] == [[38.0, -85.0], [38.1, -85.0]]
     json.dumps(found)
+
+
+def test_landmarks_from_a_map_file(tmp_path):
+    osm = tmp_path / "small.osm"
+    osm.write_text("""<osm version="0.6">
+ <node id="1" lat="38.0" lon="-85.0"/>
+ <node id="2" lat="38.001" lon="-85.0"><tag k="railway" v="level_crossing"/></node>
+ <node id="3" lat="38.002" lon="-85.0"><tag k="highway" v="stop"/><tag k="direction" v="forward"/></node>
+ <node id="4" lat="38.003" lon="-85.0"><tag k="highway" v="stop"/><tag k="direction" v="backward"/></node>
+ <node id="5" lat="38.004" lon="-85.0"><tag k="highway" v="stop"/></node>
+ <node id="6" lat="38.005" lon="-85.0"/>
+ <node id="7" lat="38.006" lon="-85.001"><tag k="amenity" v="fuel"/><tag k="name" v="Test Food Mart"/><tag k="brand" v="Testoil"/></node>
+ <node id="8" lat="38.006" lon="-85.002"><tag k="amenity" v="library"/><tag k="name" v="Some Long Name Library"/></node>
+ <node id="9" lat="38.006" lon="-85.003"><tag k="shop" v="hairdresser"/><tag k="name" v="Small Shop"/></node>
+ <node id="10" lat="38.007" lon="-85.0"><tag k="railway" v="level_crossing"/></node>
+ <node id="11" lat="38.01" lon="-85.01"/><node id="12" lat="38.01" lon="-85.012"/><node id="13" lat="38.012" lon="-85.012"/><node id="14" lat="38.012" lon="-85.01"/>
+ <way id="1"><nd ref="1"/><nd ref="2"/><nd ref="3"/><nd ref="4"/><nd ref="5"/><nd ref="6"/><tag k="highway" v="residential"/></way>
+ <way id="2"><nd ref="1"/><nd ref="10"/><tag k="highway" v="footway"/></way>
+ <way id="3"><nd ref="11"/><nd ref="12"/><nd ref="13"/><nd ref="14"/><nd ref="11"/><tag k="shop" v="supermarket"/><tag k="name" v="Test Market"/></way>
+</osm>""")
+    found = landmarks(osm)
+    assert [x for x in found if x["kind"] == "tracks"] == [{"kind": "tracks", "at": [38.001, -85.0]}]
+    # A stop sign counts for one direction of travel; without one written down nobody can tell.
+    assert [(x["at"][0], x.get("heading")) for x in found if x["kind"] == "stop"] == [(38.002, 0), (38.003, 180), (38.004, None)]
+    assert [(x["name"], x["at"]) for x in found if x["kind"] == "place"] == [
+        ("Testoil", [38.006, -85.001]), ("library", [38.006, -85.002]), ("Test Market", [38.011, -85.011])]
+
+
+def test_landmarks_near_the_trip(tmp_path):
+    names = corridor([(38.0, -85.0), (38.1, -85.0)])
+    near, far = {"kind": "tracks", "at": [38.05, -85.0]}, {"kind": "tracks", "at": [41.0, -80.0]}
+    assert landmarks_near([near, far], names) == [near]
+    (tmp_path / "src").mkdir()
+    with tarfile.open(tmp_path / "tiles.tar", "w") as tar:
+        tar.add(tmp_path / "src", arcname=".")
+    cut(tmp_path / "tiles.tar", [], [(38.0, -85.0), (38.1, -85.0)], tmp_path / "out", [near, far])
+    assert json.loads((tmp_path / "out/landmarks.json").read_text()) == [near]
+    sizes = json.loads((tmp_path / "out/files.json").read_text())["sizes"]
+    assert sizes["landmarks.json"] == (tmp_path / "out/landmarks.json").stat().st_size

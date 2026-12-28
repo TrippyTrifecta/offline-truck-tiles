@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build offline routing tiles and the list of posted limits: build.sh "kentucky indiana"
+# Build offline routing tiles and the lists of posted limits and landmarks: build.sh "kentucky indiana"
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 states=${1:?which states}
@@ -13,6 +13,7 @@ done
 osmium merge --overwrite -o roads.osm.pbf pbf/*.osm.pbf
 
 python "$here/limits.py" roads.osm.pbf ../out/limits.json
+python "$here/landmarks.py" roads.osm.pbf ../out/landmarks.json
 
 valhalla_build_config --mjolnir-tile-dir "$PWD/tiles" --mjolnir-admin "$PWD/admins.sqlite" \
   --mjolnir-tile-extract "" --mjolnir-traffic-extract "" --mjolnir-timezone "" > valhalla.json

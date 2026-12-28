@@ -1,3 +1,4 @@
+import gzip
 import json
 import tarfile
 
@@ -6,6 +7,7 @@ import pytest
 from cut import corridor, cut, landmarks_near, limits_near, tile_path
 from landmarks import landmarks
 from limits import limits, parse_height, parse_weight
+from pack import _thin, pack
 
 
 def test_tile_path():
@@ -136,3 +138,30 @@ def test_landmarks_near_the_trip(tmp_path):
     assert json.loads((tmp_path / "out/landmarks.json").read_text()) == [near]
     sizes = json.loads((tmp_path / "out/files.json").read_text())["sizes"]
     assert sizes["landmarks.json"] == (tmp_path / "out/landmarks.json").stat().st_size
+
+
+def test_pack_lets_a_phone_take_one_tile(tmp_path):
+    src = tmp_path / "src"
+    names = [tile_path(2, 38.0, -85.0), tile_path(2, 38.0, -84.75), tile_path(1, 38.0, -85.0)]
+    for i, name in enumerate(names):
+        (src / name).parent.mkdir(parents=True, exist_ok=True)
+        (src / name).write_bytes(bytes([i]) * (4000 + i))
+    with tarfile.open(tmp_path / "tiles.tar", "w") as tar:
+        tar.add(src, arcname=".")
+    out = tmp_path / "out"
+    done = pack(tmp_path / "tiles.tar", [limit((38.05, -85.0), (38.06, -85.0))], [{"kind": "stop", "at": [38.0, -85.0]}], out, "t1", part_bytes=60)
+    index = json.loads((out / "index.json").read_text())
+    assert index["tag"] == "t1" and set(index["tiles"]) == set(names) and done["tiles"] == 3 and done["parts"] > 1
+    for i, name in enumerate(names):
+        part, at, packed, size = index["tiles"][name]
+        data = gzip.decompress((out / f"tiles.pack.{part}").read_bytes()[at:at + packed])
+        assert data == bytes([i]) * (4000 + i) and len(data) == size
+    assert json.loads(gzip.decompress((out / "limits.jsonl.gz").read_bytes()).splitlines()[0])["kind"] == "height"
+    assert len(gzip.decompress((out / "landmarks.jsonl.gz").read_bytes()).splitlines()) == 1
+
+
+def test_a_packed_limit_keeps_every_tile_it_is_in():
+    line = [[38.0, -85.0 + i / 100] for i in range(101)]
+    thin = _thin(line)
+    assert thin[0] == line[0] and thin[-1] == line[-1] and len(thin) < 8
+    assert {tile_path(2, *p) for p in thin} == {tile_path(2, *p) for p in line}

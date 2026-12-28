@@ -31,6 +31,14 @@ def heading(a, b) -> int:
     return round(math.degrees(math.atan2(east, b[0] - a[0]))) % 360
 
 
+def further(line) -> list:
+    """A point on the line at least 100 m from its start, or its end."""
+    for p in line[1:]:
+        if math.hypot(p[0] - line[0][0], (p[1] - line[0][1]) * math.cos(math.radians(p[0]))) * 111_195 >= 100:
+            return p
+    return line[-1]
+
+
 def place_name(tags) -> str | None:
     if kind := KINDS.get(tags.get("amenity", "")):
         return kind
@@ -109,9 +117,9 @@ def landmarks(path) -> list[dict]:
             continue
         oneway = o.tags.get("oneway")
         for kind, there, back in hazards(o.tags):
-            for name, a, b, wrong in ((there, line[0], line[1], "-1"), (back, line[-1], line[-2], "yes")):
+            for name, way, wrong in ((there, line, "-1"), (back, line[::-1], "yes")):
                 if oneway != wrong:
-                    seen.append({"kind": kind, "at": a, "heading": heading(a, b)} | ({"name": name} if name else {}))
+                    seen.append({"kind": kind, "at": way[0], "heading": heading(way[0], way[1]), "to": further(way)} | ({"name": name} if name else {}))
         for i, (ref, at) in enumerate(zip(ids, line)):
             if ref not in crossings and ref not in signs and ref not in lights and ref not in humps:
                 continue

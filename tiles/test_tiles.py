@@ -5,7 +5,7 @@ import tarfile
 import pytest
 
 from cut import corridor, cut, landmarks_near, limits_near, tile_path
-from landmarks import landmarks
+from landmarks import further, landmarks
 from limits import limits, parse_height, parse_weight
 from pack import _thin, pack
 
@@ -154,6 +154,9 @@ def test_hazards_and_lights_from_a_map_file(tmp_path):
     assert of("steep") == [(38.0, 0, "down 10"), (38.001, 180, "up 10")]
     assert of("narrow") == [(38.0, 0, "one lane"), (38.001, 180, "one lane")]
     assert of("slow") == [(38.0, 0, "25")]
+    # Where the road goes from there: an exit ramp starts on the highway, but isn't on the way of who stays on it.
+    assert [x["to"] for x in found if x["kind"] == "steep"] == [[38.001, -85.0], [38.0, -85.0]]
+    assert further([[38.0, -85.0], [38.0005, -85.0], [38.0012, -85.0], [38.01, -85.0]]) == [38.0012, -85.0]
     school, = [x for x in found if x["kind"] == "school"]
     assert school["at"] == [38.011, -85.021] and 130 < school["reach"] < 150
 
